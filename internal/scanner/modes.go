@@ -38,6 +38,7 @@ type ScanDetectionResult struct {
 	Themes       []string
 	PluginResult PluginDetectionResult
 	Versions     map[string]string
+	HTMLVersions map[string]string
 }
 
 func performScan(ctx ScanExecutionContext, scanMode string) ScanDetectionResult {
@@ -106,6 +107,7 @@ func performStealthyScan(ctx ScanExecutionContext) ScanDetectionResult {
 		Plugins:      pluginResult.Detected,
 		Themes:       htmlResult.Themes,
 		PluginResult: pluginResult,
+		HTMLVersions: htmlResult.PluginVersions,
 	}
 }
 
@@ -160,6 +162,7 @@ func performHybridScan(ctx ScanExecutionContext) ScanDetectionResult {
 		Themes:       stealthyResult.Themes,
 		PluginResult: result,
 		Versions:     versions,
+		HTMLVersions: stealthyResult.HTMLVersions,
 	}
 }
 

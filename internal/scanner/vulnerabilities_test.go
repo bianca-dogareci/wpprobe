@@ -2,6 +2,8 @@ package scanner
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -140,5 +142,97 @@ func TestBuildVulnerabilityIndex(t *testing.T) {
 	}
 	if _, ok := index[vulnIndexKey("plugin", "")]; ok {
 		t.Error("Empty slug should not be in index")
+	}
+}
+
+func TestCheckVulnerabilities_HTMLVersions(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+
+	tests := []struct {
+		name           string
+		versions       map[string]string
+		htmlVersions   map[string]string
+		noCheckVersion bool
+		wantVersion    string
+		wantCVE        bool
+	}{
+		{
+			name:         "readme gave no version in brute-force",
+			versions:     map[string]string{"foo": "unknown"},
+			htmlVersions: map[string]string{"foo": "2.0.0"},
+			wantVersion:  "2.0.0",
+			wantCVE:      true,
+		},
+		{
+			name:         "no readme to read",
+			htmlVersions: map[string]string{"foo": "2.0.0"},
+			wantVersion:  "2.0.0",
+			wantCVE:      true,
+		},
+		{
+			name:         "readme version wins",
+			versions:     map[string]string{"foo": "4.0.0"},
+			htmlVersions: map[string]string{"foo": "2.0.0"},
+			wantVersion:  "4.0.0",
+		},
+		{
+			name:         "date-like version from the page",
+			htmlVersions: map[string]string{"foo": "20230809"},
+			wantVersion:  "unknown",
+		},
+		{
+			name:           "version check turned off",
+			htmlVersions:   map[string]string{"foo": "2.0.0"},
+			noCheckVersion: true,
+			wantVersion:    "unknown",
+		},
+		{
+			name:        "no version in the page",
+			wantVersion: "unknown",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := VulnerabilityCheckRequest{
+				Plugins: []string{"foo"},
+				Target:  srv.URL,
+				Vulns: []wordfence.Vulnerability{
+					{
+						Slug:        "foo",
+						CVE:         "CVE-2024-9999",
+						Title:       "Test Vuln",
+						Severity:    "high",
+						FromVersion: "1.0.0",
+						ToVersion:   "3.0.0",
+					},
+				},
+				Opts: ScanOptions{
+					Threads:        2,
+					NoCheckVersion: tt.noCheckVersion,
+				},
+				Versions:     tt.versions,
+				HTMLVersions: tt.htmlVersions,
+				Ctx:          context.Background(),
+			}
+
+			entriesMap, entriesList := CheckVulnerabilities(req)
+
+			if got := entriesMap["foo"]; got != tt.wantVersion {
+				t.Errorf("version = %q, want %q", got, tt.wantVersion)
+			}
+			foundCVE := false
+			for _, entry := range entriesList {
+				for _, cve := range entry.CVEs {
+					if cve == "CVE-2024-9999" {
+						foundCVE = true
+					}
+				}
+			}
+			if foundCVE != tt.wantCVE {
+				t.Errorf("CVE-2024-9999 found = %v, want %v", foundCVE, tt.wantCVE)
+			}
+		})
 	}
 }

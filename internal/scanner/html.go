@@ -55,8 +55,9 @@ func isValidSlug(s []byte) bool {
 
 // HTMLDiscoveryResult holds both plugins and themes discovered from HTML.
 type HTMLDiscoveryResult struct {
-	Plugins []string
-	Themes  []string
+	Plugins        []string
+	Themes         []string
+	PluginVersions map[string]string
 }
 
 func discoverFromHTML(ctx context.Context, target string, cfg http.Config) (HTMLDiscoveryResult, error) {
@@ -75,6 +76,8 @@ func discoverFromHTML(ctx context.Context, target string, cfg http.Config) (HTML
 
 	pluginsSet := make(map[string]struct{})
 	themesSet := make(map[string]struct{})
+	pluginVersions := make(map[string]map[string]int)
+	var wordpressVersion string
 
 	pages := []string{"/", "/feed/", "/wp-content/uploads/"}
 	for _, page := range pages {
@@ -84,7 +87,7 @@ func discoverFromHTML(ctx context.Context, target string, cfg http.Config) (HTML
 		default:
 		}
 		if body, err := client.GetWithContext(ctx, normalized+page); err == nil {
-			_ = extractSlugsFromReader(strings.NewReader(body), pluginsSet, themesSet)
+			_ = extractSlugsFromReader(strings.NewReader(body), pluginsSet, themesSet, pluginVersions, &wordpressVersion)
 		}
 	}
 
@@ -96,7 +99,11 @@ func discoverFromHTML(ctx context.Context, target string, cfg http.Config) (HTML
 	for slug := range themesSet {
 		themes = append(themes, slug)
 	}
-	return HTMLDiscoveryResult{Plugins: plugins, Themes: themes}, nil
+	return HTMLDiscoveryResult{
+		Plugins:        plugins,
+		Themes:         themes,
+		PluginVersions: pickPluginVersions(pluginVersions, wordpressVersion),
+	}, nil
 }
 
 // discoverPluginsFromHTML is a compatibility wrapper that returns only plugins.
@@ -247,8 +254,9 @@ func endsSlug(b []byte) bool {
 // separator, then the slug. Looking for the marker first is what makes it
 // cheap, since most of a page mentions wp-content nowhere. A string is only
 // built for a candidate that passes validation and is being stored, so a page
-// full of unrelated markup allocates nothing here.
-func extractSlugsFrom(val []byte, pluginDest, themeDest map[string]struct{}) {
+// full of unrelated markup allocates nothing here. The ver= value of each
+// plugin URL is counted in pluginVersions.
+func extractSlugsFrom(val []byte, pluginDest, themeDest map[string]struct{}, pluginVersions map[string]map[string]int) {
 	for {
 		idx := bytes.Index(val, wpContentMarker)
 		if idx < 0 {
@@ -263,12 +271,12 @@ func extractSlugsFrom(val []byte, pluginDest, themeDest map[string]struct{}) {
 		}
 		rest = rest[n:]
 
-		dest := pluginDest
+		dest, isPlugin := pluginDest, true
 		switch {
 		case bytes.HasPrefix(rest, pluginsDir):
 			rest = rest[len(pluginsDir):]
 		case bytes.HasPrefix(rest, themesDir):
-			dest = themeDest
+			dest, isPlugin = themeDest, false
 			rest = rest[len(themesDir):]
 		default:
 			continue
@@ -284,13 +292,18 @@ func extractSlugsFrom(val []byte, pluginDest, themeDest map[string]struct{}) {
 			end++
 		}
 		if isValidSlug(rest[:end]) && endsSlug(rest[end:]) {
-			dest[string(rest[:end])] = struct{}{}
+			slug := string(rest[:end])
+			dest[slug] = struct{}{}
+			if isPlugin {
+				countVersion(pluginVersions, slug, assetVersion(rest[end:]))
+			}
 		}
 	}
 }
 
-func extractSlugsFromReader(r io.Reader, pluginDest, themeDest map[string]struct{}) error {
+func extractSlugsFromReader(r io.Reader, pluginDest, themeDest map[string]struct{}, pluginVersions map[string]map[string]int, wordpressVersion *string) error {
 	z := html.NewTokenizer(r)
+	inGenerator := false
 	for {
 		tt := z.Next()
 		if tt == html.ErrorToken {
@@ -305,17 +318,37 @@ func extractSlugsFromReader(r io.Reader, pluginDest, themeDest map[string]struct
 			// TagAttr walks the attributes in the tokenizer's own buffer.
 			// z.Token() would allocate a Token and copy every name and value on
 			// every tag, whether or not the tag mentions wp-content at all.
-			_, hasAttr := z.TagName()
+			name, hasAttr := z.TagName()
+			isMeta := string(name) == "meta"
+			inGenerator = string(name) == "generator"
+			var generatorMeta bool
+			var content []byte
 			for hasAttr {
-				var val []byte
-				_, val, hasAttr = z.TagAttr()
-				extractSlugsFrom(val, pluginDest, themeDest)
+				var key, val []byte
+				key, val, hasAttr = z.TagAttr()
+				extractSlugsFrom(val, pluginDest, themeDest, pluginVersions)
+				extractWordPressVersionFrom(val, wordpressVersion)
+				if isMeta && string(key) == "name" {
+					generatorMeta = bytes.EqualFold(val, generatorName)
+				} else if isMeta && string(key) == "content" {
+					content = val
+				}
 			}
+			if generatorMeta && bytes.HasPrefix(content, generatorContent) {
+				setWordPressVersion(wordpressVersion, versionNumber(content[len(generatorContent):]))
+			}
+		case html.EndTagToken:
+			inGenerator = false
 		case html.TextToken, html.CommentToken:
 			// A comment is read like text: conditional comments wrap real
 			// tags, and the CDATA sections that hold the content of a feed
 			// reach an HTML tokenizer as comments.
-			extractSlugsFrom(z.Text(), pluginDest, themeDest)
+			text := z.Text()
+			extractSlugsFrom(text, pluginDest, themeDest, pluginVersions)
+			extractWordPressVersionFrom(text, wordpressVersion)
+			if inGenerator {
+				setWordPressVersion(wordpressVersion, feedGeneratorVersion(text))
+			}
 		}
 	}
 }

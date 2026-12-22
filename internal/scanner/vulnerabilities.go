@@ -71,6 +71,7 @@ func CheckVulnerabilities(req VulnerabilityCheckRequest) (map[string]string, []f
 		Vulnerabilities:     req.Vulns,
 		VulnIndex:           vulnIndex,
 		PreDetectedVersions: req.Versions,
+		HTMLVersions:        req.HTMLVersions,
 		Ctx:                 req.Ctx,
 		Client:              sharedClient,
 	}
@@ -176,6 +177,11 @@ func checkSoftwareVulnerabilities(
 	defer recoverPanic(softwareType + " " + slug)
 
 	version := getSoftwareVersion(slug, softwareType, opts, ctx)
+	if version == "unknown" && softwareType == "plugin" && !opts.NoCheckVersion {
+		if v, ok := ctx.HTMLVersions[slug]; ok && htmlVersionFits(v, ctx.VulnIndex[vulnIndexKey(softwareType, slug)]) {
+			version = v
+		}
+	}
 	matched := findMatchingVulnerabilities(softwareType, slug, version, ctx.VulnIndex)
 	local := buildSoftwareEntries(slug, softwareType, version, matched)
 

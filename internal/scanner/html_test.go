@@ -124,7 +124,7 @@ func TestExtractSlugsFromReader(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			plugins := make(map[string]struct{})
 			themes := make(map[string]struct{})
-			err := extractSlugsFromReader(strings.NewReader(tt.html), plugins, themes)
+			err := extractSlugsFromReader(strings.NewReader(tt.html), plugins, themes, make(map[string]map[string]int), new(string))
 			if err != nil {
 				t.Fatalf("extractSlugsFromReader returned error: %v", err)
 			}
@@ -320,7 +320,7 @@ func TestExtractSlugsEncodings(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			plugins := make(map[string]struct{})
 			themes := make(map[string]struct{})
-			if err := extractSlugsFromReader(strings.NewReader(tt.html), plugins, themes); err != nil {
+			if err := extractSlugsFromReader(strings.NewReader(tt.html), plugins, themes, make(map[string]map[string]int), new(string)); err != nil {
 				t.Fatalf("extractSlugsFromReader returned error: %v", err)
 			}
 
@@ -344,9 +344,11 @@ func TestExtractSlugsEncodings(t *testing.T) {
 }
 
 // FuzzExtractSlugsFrom checks that no input makes the matcher read past the
-// value it was given, and that whatever it stores is a valid slug.
+// value it was given, and that whatever it stores is a valid slug and version.
 func FuzzExtractSlugsFrom(f *testing.F) {
 	for _, seed := range []string{
+		`wp-content/plugins/foo/a.js?ver=4.4.3`,
+		`wp-content\/plugins\/foo\/a.js?id=main\u0026ver=4.4.3"`,
 		`wp-content/plugins/foo/`,
 		`wp-content\/themes\/bar\/`,
 		`wp-content\\\/plugins\\\/foo`,
@@ -361,11 +363,22 @@ func FuzzExtractSlugsFrom(f *testing.F) {
 	f.Fuzz(func(t *testing.T, val []byte) {
 		plugins := make(map[string]struct{})
 		themes := make(map[string]struct{})
-		extractSlugsFrom(val, plugins, themes)
+		versions := make(map[string]map[string]int)
+		extractSlugsFrom(val, plugins, themes, versions)
 		for _, found := range []map[string]struct{}{plugins, themes} {
 			for slug := range found {
 				if !isValidSlug([]byte(slug)) {
 					t.Errorf("stored an invalid slug %q from %q", slug, val)
+				}
+			}
+		}
+		for slug, counts := range versions {
+			if _, ok := plugins[slug]; !ok {
+				t.Errorf("counted a version for %q, which is not a stored plugin, from %q", slug, val)
+			}
+			for v, n := range counts {
+				if string(versionNumber([]byte(v))) != v || n < 1 {
+					t.Errorf("counted an invalid version %q (%d) for %q from %q", v, n, slug, val)
 				}
 			}
 		}

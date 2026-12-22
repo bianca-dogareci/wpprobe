@@ -175,14 +175,15 @@ type BruteforceContext struct {
 
 // VulnerabilityCheckRequest contains request parameters for checking vulnerabilities.
 type VulnerabilityCheckRequest struct {
-	Plugins  []string
-	Themes   []string
-	Target   string
-	Vulns    []wordfence.Vulnerability
-	Opts     ScanOptions
-	Progress Progress
-	Versions map[string]string
-	Ctx      context.Context // Context for cancellation
+	Plugins      []string
+	Themes       []string
+	Target       string
+	Vulns        []wordfence.Vulnerability
+	Opts         ScanOptions
+	Progress     Progress
+	Versions     map[string]string
+	HTMLVersions map[string]string
+	Ctx          context.Context // Context for cancellation
 }
 
 // VulnerabilityCheckContext contains context for vulnerability checking.
@@ -196,6 +197,7 @@ type VulnerabilityCheckContext struct {
 	Vulnerabilities     []wordfence.Vulnerability
 	VulnIndex           map[vulnIndexKeyType][]*wordfence.Vulnerability // Indexed by type and slug for fast lookup
 	PreDetectedVersions map[string]string
+	HTMLVersions        map[string]string
 	Ctx                 context.Context // Context for cancellation
 	// Client is shared by every version lookup in the run. Building one per
 	// plugin gives each its own empty connection pool, so no connection is ever

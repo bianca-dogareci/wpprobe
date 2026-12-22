@@ -184,3 +184,76 @@ func TestPerformStealthyScan_DiscoversThemes(t *testing.T) {
 		t.Fatalf("expected 2 themes, got %d: %v", len(result.Themes), result.Themes)
 	}
 }
+
+func TestPerformStealthyScan_ReturnsHTMLVersions(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/":
+			_, _ = fmt.Fprint(w, `<meta name="generator" content="WordPress 7.2"><script src="/wp-content/plugins/foo/js/app.js?ver=1.5"></script>`)
+		case r.URL.Path == "/wp-json" || r.URL.Query().Has("rest_route"):
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprint(w, `{"routes":{}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	ctx := ScanExecutionContext{
+		Target: srv.URL,
+		Opts: ScanOptions{
+			Threads: 2,
+			File:    "api",
+		},
+		Ctx: context.Background(),
+	}
+
+	result := performStealthyScan(ctx)
+	if got := result.HTMLVersions["foo"]; got != "1.5" {
+		t.Errorf("HTMLVersions[foo] = %q, want %q", got, "1.5")
+	}
+}
+
+func TestPerformHybridScan_PreservesHTMLVersions(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/":
+			_, _ = fmt.Fprint(w, `<meta name="generator" content="WordPress 7.2"><script src="/wp-content/plugins/foo/js/app.js?ver=1.5"></script>`)
+		case r.URL.Path == "/wp-json" || r.URL.Query().Has("rest_route"):
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprint(w, `{"routes":{}}`)
+		case r.URL.Path == "/wp-content/plugins/foo/foo.php":
+			_, _ = fmt.Fprint(w, "")
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	list := filepath.Join(t.TempDir(), "plugins.txt")
+	if err := os.WriteFile(list, []byte("foo\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := ScanExecutionContext{
+		Target: srv.URL,
+		Opts: ScanOptions{
+			Threads:    4,
+			ScanMode:   "hybrid",
+			PluginList: list,
+			File:       "api",
+		},
+		Ctx: context.Background(),
+	}
+
+	result := performHybridScan(ctx)
+	if len(result.Plugins) != 1 || result.Plugins[0] != "foo" {
+		t.Fatalf("hybrid plugins = %v, want only foo", result.Plugins)
+	}
+	if got := result.HTMLVersions["foo"]; got != "1.5" {
+		t.Errorf("HTMLVersions[foo] = %q, want %q", got, "1.5")
+	}
+}

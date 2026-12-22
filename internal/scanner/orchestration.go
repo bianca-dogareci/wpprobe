@@ -152,14 +152,15 @@ func ScanSite(ctx ScanSiteContext) PluginDetectionResult {
 	}
 
 	vulnReq := VulnerabilityCheckRequest{
-		Plugins:  scanResult.Plugins,
-		Themes:   scanResult.Themes,
-		Target:   ctx.Target,
-		Vulns:    ctx.Vulns,
-		Opts:     ctx.Opts,
-		Progress: ctx.Progress,
-		Versions: scanResult.Versions,
-		Ctx:      scanCtx,
+		Plugins:      scanResult.Plugins,
+		Themes:       scanResult.Themes,
+		Target:       ctx.Target,
+		Vulns:        ctx.Vulns,
+		Opts:         ctx.Opts,
+		Progress:     ctx.Progress,
+		Versions:     scanResult.Versions,
+		HTMLVersions: scanResult.HTMLVersions,
+		Ctx:          scanCtx,
 	}
 	entriesMap, entriesList := CheckVulnerabilities(vulnReq)
 

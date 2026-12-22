@@ -58,8 +58,9 @@ func BenchmarkExtractSlugsFrom(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		dest := make(map[string]struct{})
+		versions := make(map[string]map[string]int)
 		for _, v := range vals {
-			extractSlugsFrom([]byte(v), dest, dest)
+			extractSlugsFrom([]byte(v), dest, dest, versions)
 		}
 	}
 }
@@ -95,7 +96,9 @@ func BenchmarkExtractSlugsFromReader_Small(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		dest := make(map[string]struct{})
 		themes := make(map[string]struct{})
-		_ = extractSlugsFromReader(strings.NewReader(html), dest, themes)
+		versions := make(map[string]map[string]int)
+		wordpressVersion := new(string)
+		_ = extractSlugsFromReader(strings.NewReader(html), dest, themes, versions, wordpressVersion)
 	}
 }
 
@@ -107,7 +110,9 @@ func BenchmarkExtractSlugsFromReader_Medium(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		dest := make(map[string]struct{})
 		themes := make(map[string]struct{})
-		_ = extractSlugsFromReader(strings.NewReader(html), dest, themes)
+		versions := make(map[string]map[string]int)
+		wordpressVersion := new(string)
+		_ = extractSlugsFromReader(strings.NewReader(html), dest, themes, versions, wordpressVersion)
 	}
 }
 
@@ -119,7 +124,9 @@ func BenchmarkExtractSlugsFromReader_Large(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		dest := make(map[string]struct{})
 		themes := make(map[string]struct{})
-		_ = extractSlugsFromReader(strings.NewReader(html), dest, themes)
+		versions := make(map[string]map[string]int)
+		wordpressVersion := new(string)
+		_ = extractSlugsFromReader(strings.NewReader(html), dest, themes, versions, wordpressVersion)
 	}
 }
 
@@ -160,7 +167,9 @@ func BenchmarkExtractSlugsFromReader_RealWorldPage(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		dest := make(map[string]struct{})
 		themes := make(map[string]struct{})
-		_ = extractSlugsFromReader(strings.NewReader(html), dest, themes)
+		versions := make(map[string]map[string]int)
+		wordpressVersion := new(string)
+		_ = extractSlugsFromReader(strings.NewReader(html), dest, themes, versions, wordpressVersion)
 	}
 }
 
@@ -178,6 +187,8 @@ func BenchmarkExtractSlugsFromReader_NoPlugins(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		dest := make(map[string]struct{})
 		themes := make(map[string]struct{})
-		_ = extractSlugsFromReader(strings.NewReader(html), dest, themes)
+		versions := make(map[string]map[string]int)
+		wordpressVersion := new(string)
+		_ = extractSlugsFromReader(strings.NewReader(html), dest, themes, versions, wordpressVersion)
 	}
 }
