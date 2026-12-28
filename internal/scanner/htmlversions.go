@@ -32,6 +32,7 @@ const maxAssetMajorVersion = 1000000000
 var (
 	verParam        = []byte("ver=")
 	paramSeparators = [][]byte{[]byte("?"), []byte("&"), []byte("&amp;"), []byte("&#038;"), []byte(`\u0026`)}
+	libraryDirs     = []string{"lib", "libs", "vendor", "vendors", "third-party", "node_modules"}
 )
 
 // assetVersion returns the ver= value of a plugin URL, from after its slug, or nil.
@@ -42,7 +43,7 @@ func assetVersion(after []byte) []byte {
 	}
 	after = after[:end]
 	q := bytes.IndexByte(after, '?')
-	if q < 0 {
+	if q < 0 || inLibraryDir(after[:q]) {
 		return nil
 	}
 	query := after[q:]
@@ -66,6 +67,24 @@ func isURLByte(c byte) bool {
 		return false
 	}
 	return true
+}
+
+// inLibraryDir reports whether path goes through a directory of bundled libraries.
+func inLibraryDir(path []byte) bool {
+	for i := 0; i < len(path); {
+		n := separatorLen(path[i:])
+		if n == 0 {
+			i++
+			continue
+		}
+		i += n
+		for _, dir := range libraryDirs {
+			if hasFoldPrefix(path[i:], dir) && separatorLen(path[i+len(dir):]) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // startsParam reports whether before ends with a query parameter separator.

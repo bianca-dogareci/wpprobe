@@ -33,7 +33,8 @@ import (
 
 // TestAssetVersion covers reading the ver= value of a plugin URL from the
 // bytes that follow its slug. A value that is not a plain version number is
-// dropped, which leaves the version to readme.txt as before.
+// dropped, which leaves the version to readme.txt as before. So is the value
+// of a file in a folder of bundled libraries.
 func TestAssetVersion(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -165,6 +166,36 @@ func TestAssetVersion(t *testing.T) {
 			after: `/assets/js/app.js&ver=4.4.3`,
 			want:  "",
 		},
+		{
+			name:  "library folder",
+			after: `/assets/lib/chosen/chosen.min.css?ver=1.8.7`,
+			want:  "",
+		},
+		{
+			name:  "vendor folder in escaped JSON",
+			after: `\/vendor\/menu.js?ver=1.2.1","debug":false`,
+			want:  "",
+		},
+		{
+			name:  "third-party folder",
+			after: `/assets/third-party/quill/quill.min.js?ver=1.3.6`,
+			want:  "",
+		},
+		{
+			name:  "library folder name in capitals",
+			after: `/assets/Lib/chosen/chosen.min.css?ver=1.8.7`,
+			want:  "",
+		},
+		{
+			name:  "folder whose name starts with lib",
+			after: `/library/js/app.js?ver=2.0`,
+			want:  "2.0",
+		},
+		{
+			name:  "file named like a library folder",
+			after: `/js/vendor.js?ver=2.0`,
+			want:  "2.0",
+		},
 	}
 
 	for _, tt := range tests {
@@ -189,9 +220,9 @@ func TestExtractPluginVersions(t *testing.T) {
 			wantVersions: map[string]map[string]int{"foo": {"4.4.3": 2}},
 		},
 		{
-			name:         "bundled library with its own version",
+			name:         "bundled library in a library folder",
 			html:         `<link href="/wp-content/plugins/foo/css/a.css?ver=4.4.3"><script src="/wp-content/plugins/foo/js/a.js?ver=4.4.3"></script><script src="/wp-content/plugins/foo/assets/lib/swiper/v8/swiper.min.js?ver=8.4.5"></script>`,
-			wantVersions: map[string]map[string]int{"foo": {"4.4.3": 2, "8.4.5": 1}},
+			wantVersions: map[string]map[string]int{"foo": {"4.4.3": 2}},
 		},
 		{
 			name:         "versions counted per plugin",
