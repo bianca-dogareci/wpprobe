@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	wphttp "github.com/Chocapikk/wpprobe/internal/http"
@@ -414,5 +415,50 @@ func TestDiscoverPluginsFromHTML(t *testing.T) {
 
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("discoverPluginsFromHTML = %v, want %v", got, want)
+	}
+}
+
+// TestDiscoverFromHTMLBypassesCache covers a site behind a cache that stores
+// each page under its full URL and still holds the homepage and feed from
+// before an update. Each scan must read the current pages, also after the next
+// update, when the cache holds the pages the scan before it read.
+func TestDiscoverFromHTMLBypassesCache(t *testing.T) {
+	site := func(foo, wordpress string) map[string]string {
+		return map[string]string{
+			"/":      `<script src="/wp-content/plugins/foo/js/app.js?ver=` + foo + `"></script><script src="/wp-content/plugins/foo/js/i18n.js?ver=` + wordpress + `"></script>`,
+			"/feed/": `<rss><channel><generator>https://wordpress.org/?v=` + wordpress + `</generator></channel></rss>`,
+		}
+	}
+
+	var mu sync.Mutex
+	cache := site("1.0", "7.1")
+	var pages map[string]string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		body, ok := cache[r.URL.RequestURI()]
+		if !ok {
+			if body, ok = pages[r.URL.Path]; !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			cache[r.URL.RequestURI()] = body
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer ts.Close()
+
+	for _, update := range []struct{ foo, wordpress string }{{"2.0", "7.2"}, {"3.0", "7.3"}} {
+		mu.Lock()
+		pages = site(update.foo, update.wordpress)
+		mu.Unlock()
+
+		result, err := discoverFromHTML(context.TODO(), ts.URL, wphttp.Config{MaxRedirects: -1})
+		if err != nil {
+			t.Fatalf("discoverFromHTML returned error: %v", err)
+		}
+		if got := result.PluginVersions["foo"]; got != update.foo {
+			t.Errorf("foo version = %q, want %q", got, update.foo)
+		}
 	}
 }

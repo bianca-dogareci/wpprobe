@@ -22,6 +22,8 @@ package scanner
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"io"
 	"strings"
 	"time"
@@ -79,7 +81,11 @@ func discoverFromHTML(ctx context.Context, target string, cfg http.Config) (HTML
 	pluginVersions := make(map[string]map[string]int)
 	var wordpressVersion string
 
-	pages := []string{"/", "/feed/", "/wp-content/uploads/"}
+	// A new query string on each scan keeps caches from serving an old copy of the page.
+	random := make([]byte, 4)
+	_, _ = rand.Read(random)
+	cacheBuster := "?" + hex.EncodeToString(random)
+	pages := []string{"/" + cacheBuster, "/feed/" + cacheBuster, "/wp-content/uploads/"}
 	for _, page := range pages {
 		select {
 		case <-ctx.Done():
