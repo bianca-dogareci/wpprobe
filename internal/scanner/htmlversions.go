@@ -97,7 +97,9 @@ func startsParam(before []byte) bool {
 	return false
 }
 
-// versionNumber returns the plain version number b starts with, or nil.
+// versionNumber returns the plain version number b starts with, or nil. A
+// single number below dateLikeMajorVersion gives nil, as releases that low
+// have a dot.
 func versionNumber(b []byte) []byte {
 	major, inMajor := 0, true
 	end, digits := 0, 0
@@ -117,7 +119,7 @@ func versionNumber(b []byte) []byte {
 		}
 		end++
 	}
-	if digits == 0 {
+	if digits == 0 || inMajor && major < dateLikeMajorVersion {
 		return nil
 	}
 	if end < len(b) && b[end] != '&' && b[end] != '#' && b[end] != '\\' {

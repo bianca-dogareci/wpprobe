@@ -34,7 +34,8 @@ import (
 // TestAssetVersion covers reading the ver= value of a plugin URL from the
 // bytes that follow its slug. A value that is not a plain version number is
 // dropped, which leaves the version to readme.txt as before. So is the value
-// of a file in a folder of bundled libraries.
+// of a file in a folder of bundled libraries, and a single number below 100,
+// like the 1 that WordPress prints for a version of true.
 func TestAssetVersion(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -57,9 +58,19 @@ func TestAssetVersion(t *testing.T) {
 			want:  "4.4.3",
 		},
 		{
-			name:  "single number",
+			name:  "single number below 100",
 			after: `/assets/js/app.js?ver=3`,
-			want:  "3",
+			want:  "",
+		},
+		{
+			name:  "single number of 99",
+			after: `/assets/js/app.js?ver=99`,
+			want:  "",
+		},
+		{
+			name:  "single number of 100",
+			after: `/assets/js/app.js?ver=100`,
+			want:  "100",
 		},
 		{
 			name:  "rest of the tag in text",
